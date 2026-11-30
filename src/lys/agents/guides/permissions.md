@@ -57,6 +57,14 @@ overriding the pair `_owner_access_condition` (SQL) / `_can_access_as_owner`
 
 `"full"` = unconditional; `"owner"` = own rows (OWNER_ACCESS_KEY in access_type).
 
+The client a request acts for (an AI assistant's tools, a quota) is resolved by
+`lys.apps.organization.utils.resolve_current_client(connected_user, requested_client_id)`:
+a member of organisations gets the requested one when it is theirs, else their
+only one, else `None`; a user with none (super user, platform role) gets the
+requested `ClientNode` GlobalID. It resolves, it does not authorise: the
+webservice's own access check still decides. Pass `claims_only=True` for a value
+the client must not choose (the client a quota is counted on).
+
 ## Row-level filtering — how it reaches the query
 
 - `lys_connection` / `lys_getter` pass the merged access_type dict to

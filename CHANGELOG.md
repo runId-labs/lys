@@ -7,6 +7,14 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.70.0] - 2026-11-30
+
+### Added
+- Organization: `utils.resolve_current_client` resolves the client a connected user acts for
+  from the JWT `organizations` claim and the page's `clientId` (a `ClientNode` GlobalID, or a
+  raw id among the user's own organisations); `claims_only=True` ignores the request for a
+  user without organisations. `consts.CLIENT_NODE_TYPE`.
+
 ## [0.69.0] - 2026-11-29
 
 ### Added
