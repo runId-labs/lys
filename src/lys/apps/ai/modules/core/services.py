@@ -594,8 +594,10 @@ class AIService(Service):
         Before the first chunk, a rate limit (429) and a server error (5xx) are retried —
         a rate limit with growing waits, or the provider's Retry-After —, then the
         endpoint's fallback is tried, as on a connection error or a timeout. Once a
-        chunk was yielded nothing is retried: the caller has shown it, and restarting
-        the answer elsewhere would splice two answers.
+        chunk carrying text, reasoning or a tool call was yielded nothing is retried:
+        the caller has shown it, and restarting the answer elsewhere would splice two
+        answers. A chunk carrying none of them (the role-only opening chunk) does not
+        start the stream.
 
         Args:
             messages: Conversation messages
@@ -624,7 +626,11 @@ class AIService(Service):
                     async for chunk in provider.chat_stream(
                         messages, current_endpoint, tools, tool_calls_allowed=tool_calls_allowed
                     ):
-                        started = True
+                        # Started means the caller was shown something: text, reasoning or a tool
+                        # call. The opening chunk of a stream carries none of them (only the role):
+                        # an error right after it is still retried, then sent to the fallback.
+                        if chunk.content or chunk.reasoning or chunk.tool_calls:
+                            started = True
                         yield chunk
                     return
                 except (httpx.ConnectError, httpx.ConnectTimeout, AITimeoutError) as e:

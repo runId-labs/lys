@@ -1,7 +1,8 @@
 """
 A chat stream refused before its first chunk: retried (a rate limit with growing waits or
-the provider's Retry-After, a server error), then the endpoint's fallback. Once a chunk was
-yielded nothing is retried: the caller has shown it.
+the provider's Retry-After, a server error), then the endpoint's fallback. Once a chunk carrying
+text, reasoning or a tool call was yielded nothing is retried: the caller has shown it. A chunk
+carrying none of them (the role-only opening chunk) does not start the stream.
 """
 from unittest.mock import AsyncMock, patch
 
@@ -35,7 +36,7 @@ class _Provider:
         for item in script:
             if isinstance(item, Exception):
                 raise item
-            yield AIStreamChunk(content=item)
+            yield item if isinstance(item, AIStreamChunk) else AIStreamChunk(content=item)
 
 
 async def _stream(primary, fallback=None):
@@ -99,6 +100,22 @@ class TestStreamRetry:
         primary = _Provider(["shown", AIProviderError("500")], ["never"])
 
         with pytest.raises(AIProviderError):
+            await _stream(primary, _Provider(["never"]))
+        assert primary.calls == 1
+
+    @pytest.mark.asyncio
+    async def test_a_stall_after_the_opening_chunk_goes_to_the_fallback(self):
+        primary = _Provider([AIStreamChunk(provider="primary"), AITimeoutError("60 s")])
+
+        chunks, _ = await _stream(primary, _Provider(["ok"]))
+
+        assert chunks == [None, "ok"] and primary.calls == 1
+
+    @pytest.mark.asyncio
+    async def test_a_stream_that_showed_reasoning_is_never_retried(self):
+        primary = _Provider([AIStreamChunk(reasoning="thinking"), AITimeoutError("60 s")])
+
+        with pytest.raises(AITimeoutError):
             await _stream(primary, _Provider(["never"]))
         assert primary.calls == 1
 

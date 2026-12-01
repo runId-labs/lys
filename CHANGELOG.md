@@ -7,6 +7,13 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.70.1] - 2026-12-01
+
+### Fixed
+- AI streaming: a stream counts as started only once a chunk carries text, reasoning or a tool
+  call (`AIService.chat_stream_with_purpose`). A provider that stalls right after its role-only
+  opening chunk now goes to the endpoint's fallback instead of failing the call.
+
 ## [0.70.0] - 2026-11-30
 
 ### Added

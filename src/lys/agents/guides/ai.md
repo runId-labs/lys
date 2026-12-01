@@ -28,7 +28,8 @@ project changes.
   (`AIService.chat_stream_with_purpose`): a rate limit (429) with waits of 2 s
   then 8 s, or the provider's `Retry-After` up to 30 s; a server error (5xx);
   then the endpoint's `fallback`, as on a connection error or a timeout. Once a
-  chunk was yielded nothing is retried. Without a `fallback`, the chat has no
+  chunk carrying text, reasoning or a tool call was yielded nothing is retried;
+  the role-only opening chunk does not count. Without a `fallback`, the chat has no
   other model to answer: configure one on the chatbot endpoint.
 - **Prompt versioning**: at boot, each endpoint's `system_prompt` and the
   routes manifest are versioned into `ai_prompt_version`. Other prompt text
