@@ -69,6 +69,7 @@ class UserService(AuthUserService):
             stmt = select(role_entity).where(role_entity.id.in_(roles))
             result = await session.execute(stmt)
             role_entities = list(result.scalars().all())
+            role_service.validate_user_roles(role_entities)
 
         # Create user with roles via parent's _create_user_internal
         user = await cls._create_user_internal(
@@ -137,6 +138,7 @@ class UserService(AuthUserService):
             stmt = select(role_entity).where(role_entity.id.in_(roles_to_add))
             result = await session.execute(stmt)
             roles_to_add_entities = list(result.scalars().all())
+            role_service.validate_user_roles(roles_to_add_entities)
 
             # Add new roles
             for role in roles_to_add_entities:

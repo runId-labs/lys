@@ -11,6 +11,7 @@ InternalServicePermission   → service-to-service (Authorization: Service <toke
 AnonymousPermission         → no JWT: grants only is_public webservices
 JWTPermission               → JWT claims: super user / webservices claim
 OrganizationPermission      → organizations claim → tenant row filtering
+OrganizationApiKeyPermission → (organization_api_key app) key → its client's rows; declared last
 ```
 
 Each permission returns one of:
@@ -27,9 +28,18 @@ Each permission returns one of:
 | Level | Constant (from) | Grants |
 |-------|-----------------|--------|
 | Owner | `OWNER_ACCESS_LEVEL` (`lys.core.consts.webservices`) | own rows only — with `licensing`, a licensed webservice requires a license too |
-| Role | `ROLE_ACCESS_LEVEL` (`lys.apps.user_role.consts`) | webservice in the user's role list |
-| Organization | `ORGANIZATION_ROLE_ACCESS_LEVEL` (`lys.apps.organization.consts`) | rows of the user's organizations |
+| Role | `ROLE_ACCESS_LEVEL` (`lys.apps.user_role.consts`) | webservice in the list of a role the user holds globally |
+| Organization | `ORGANIZATION_ROLE_ACCESS_LEVEL` (`lys.apps.organization.consts`) | webservice in the list of a role the user holds in a client — rows of that client; every webservice declaring it for a client's owner |
 | Internal | `INTERNAL_SERVICE_ACCESS_LEVEL` (`lys.core.consts.webservices`) | service-to-service caller |
+| Organization API key | `ORGANIZATION_API_KEY_ACCESS_LEVEL` (`lys.apps.organization_api_key.consts`) | webservice in the list of a role of the key — rows of the key's client |
+
+**A role opens only what the webservice declares.** A role lists webservices, but it
+grants one only through the level it is held at: held globally, the webservices
+declaring ROLE; held in a client, those declaring ORGANIZATION_ROLE; carried by an API
+key, those declaring ORGANIZATION_API_KEY. A webservice listed by a role without that level is not
+granted there (`Webservice.declares_access_level`, the one SQL condition shared by the
+claim builders and the accessible-webservice listings). So `access_levels=[ORGANIZATION_API_KEY_ACCESS_LEVEL]` alone is callable by
+keys only, whatever the roles list, and ROLE alone is never reached by a client member.
 
 Combined with OR: `access_levels=[ROLE_ACCESS_LEVEL, ORGANIZATION_ROLE_ACCESS_LEVEL]`.
 Every connected user carries the owner key on a webservice declaring OWNER, so on
@@ -64,6 +74,38 @@ only one, else `None`; a user with none (super user, platform role) gets the
 requested `ClientNode` GlobalID. It resolves, it does not authorise: the
 webservice's own access check still decides. Pass `claims_only=True` for a value
 the client must not choose (the client a quota is counted on).
+
+## Organization API keys (`lys.apps.organization_api_key`)
+
+A client's programs call webservices with `Authorization: Bearer <prefix><secret>` (prefix
+`lys_` by default, `configure_plugin("organization_api_key", secret_prefix=…)`). A key
+belongs to one client, carries roles flagged `api_key_assignable` (never supervisor-only),
+may expire, and is revoked, never deleted. Its name (what it is for) is required and is the
+only attribute that changes (`renameOrganizationApiKey`): its roles, expiry and secret never do.
+
+- `OrganizationApiKeyAuthMiddleware` resolves the key on every request (revocation and role changes
+  apply to the next call), only when no user is connected — a user always wins. Declare
+  it after `RateLimitMiddleware` and before `UserAuthMiddleware`: it reads the connected
+  user, and the rate limit counts the key in its own bucket (`rate_limit_subject`, at the
+  per-user limit). A key that resolves to nothing is flagged, never raised there, so the
+  attempt still goes through the rate limit.
+- `OrganizationApiKeyPermission` grants a webservice declaring ORGANIZATION_API_KEY that a role of the key lists,
+  and a licensed one only if the client has a subscription (no seat: a key holds none).
+  It returns a client member's access type, `{"organization_role": {"client": [id]}}`, so
+  rows are filtered by `OrganizationPermission` and objects by `check_permission`, as for
+  a member — the boot refuses a chain without `OrganizationPermission`. A refused key
+  answers `INVALID_ORGANIZATION_API_KEY` on every non-public webservice (a public one is
+  granted as to an anonymous caller): declare the permission last so that message is the one returned.
+- A webservice open to keys must not read `connected_user["sub"]` unguarded: there is no
+  connected user.
+- **Roles are separate by default.** A role flagged `api_key_assignable` is an API role:
+  giving it to a user — globally or in a client — is refused (`ORGANIZATION_API_KEY_ROLE_NOT_FOR_USERS`),
+  and the other roles are refused to keys (`ORGANIZATION_API_KEY_ROLE_NOT_ASSIGNABLE`). The check is the
+  `RoleService.validate_user_roles` hook, called by every path giving roles to a user; an app
+  restricting who may hold a role overrides it. A project sharing roles between users and
+  keys opts in with `configure_plugin("organization_api_key", shared_roles=True)`.
+- `all_roles(api_key_assignable=…)` lists the API roles (`true`) or the user roles
+  (`false`); the flag itself is not on `RoleNode`.
 
 ## Row-level filtering — how it reaches the query
 

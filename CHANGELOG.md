@@ -7,6 +7,31 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.71.0] - 2026-12-05
+
+### Added
+- `organization_api_key` app: a client's programs call webservices with
+  `Authorization: Bearer <prefix><secret>`. A key belongs to one client, carries roles flagged
+  `api_key_assignable`, may expire, and is revoked, never deleted; only its name changes. The
+  secret is shown once and stored as its SHA-256 digest. Webservices
+  `all_organization_api_keys`, `create_organization_api_key`, `rename_organization_api_key`,
+  `revoke_organization_api_key`; role `ORGANIZATION_API_KEY_ADMIN_ROLE`; access level
+  `ORGANIZATION_API_KEY`; `OrganizationApiKeyAuthMiddleware`, `OrganizationApiKeyPermission`.
+  Plugin options `secret_prefix` (default `lys_`) and `shared_roles` (default off: API roles
+  are refused to users, user roles to keys).
+- `RoleService.validate_user_roles`: hook called by every path giving roles to a user, held
+  globally or in a client.
+- `Webservice.declares_access_level`: SQL condition "the webservice declares this enabled access
+  level", used by every claim builder and accessible-webservice listing.
+- Rate limit: a caller another middleware authenticates without a connected user is counted in
+  its own bucket at the per-user limit (`request.state.rate_limit_subject`).
+
+### Changed
+- **BREAKING** — JWT claims: a role held globally grants only the webservices it lists that
+  declare `ROLE`; a role held in a client, only those declaring `ORGANIZATION_ROLE`. A role
+  listing a webservice without that level no longer grants it, as the accessible-webservice
+  listings already did.
+
 ## [0.70.1] - 2026-12-01
 
 ### Fixed

@@ -167,6 +167,7 @@ class UserService(UserRoleService):
         stmt = select(role_entity).where(role_entity.id.in_(role_codes))
         result = await session.execute(stmt)
         roles = list(result.scalars().all())
+        role_service.validate_user_roles(roles)
 
         # Check for supervisor_only roles - client users cannot have these
         supervisor_only_roles = [r for r in roles if r.supervisor_only]
@@ -223,6 +224,7 @@ class UserService(UserRoleService):
             stmt = select(role_entity).where(role_entity.id.in_(roles_to_add))
             result = await session.execute(stmt)
             roles_to_add_entities = list(result.scalars().all())
+            role_service.validate_user_roles(roles_to_add_entities)
 
             # Check for supervisor_only roles - client users cannot have these
             supervisor_only_roles = [r for r in roles_to_add_entities if r.supervisor_only]

@@ -119,3 +119,36 @@ class TestRoleAuthServiceClaims:
             # Should not have role-specific webservices ws_a or ws_b
             assert "ws_a" not in claims["webservices"]
             assert "ws_b" not in claims["webservices"]
+
+    @pytest.mark.asyncio
+    async def test_role_does_not_grant_a_webservice_without_role_access_level(self, user_role_app_manager):
+        """A role listing a webservice that does not declare ROLE grants nothing: the level decides."""
+        user_service = user_role_app_manager.get_service("user")
+        auth_service = user_role_app_manager.get_service("auth")
+        role_suffix = uuid4().hex[:8].upper()
+
+        async with user_role_app_manager.database.get_session() as session:
+            role = await user_role_app_manager.get_service("role").create(
+                session=session, id=f"ROLE_MIXED_{role_suffix}", enabled=True, supervisor_only=False
+            )
+            role_webservice_entity = user_role_app_manager.get_entity("role_webservice")
+            session.add(role_webservice_entity(role_id=role.id, webservice_id="ws_a"))
+            session.add(role_webservice_entity(role_id=role.id, webservice_id="ws_not_role"))
+            session.add(role_webservice_entity(role_id=role.id, webservice_id="ws_unregistered"))
+            user = await user_service.create_user(
+                session=session,
+                email=f"mixedrole-{role_suffix.lower()}@example.com",
+                password="Password123!",
+                language_id="en",
+                send_verification_email=False,
+                roles=[role.id]
+            )
+            await session.commit()
+
+        async with user_role_app_manager.database.get_session() as session:
+            user = await user_service.get_by_id(user.id, session)
+            claims = await auth_service.generate_access_claims(user, session)
+
+            assert claims["webservices"].get("ws_a") == "full"
+            assert "ws_not_role" not in claims["webservices"]
+            assert "ws_unregistered" not in claims["webservices"]

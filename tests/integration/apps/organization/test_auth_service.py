@@ -171,3 +171,74 @@ class TestOrganizationAuthServiceOwnerWebservices:
             assert isinstance(result, dict)
             assert client.id in result
             assert "webservices" in result[client.id]
+
+
+class TestClientRoleAccessLevel:
+    """A role held in a client grants only the webservices declaring ORGANIZATION_ROLE."""
+
+    @pytest.mark.asyncio
+    async def test_client_role_grants_only_organization_role_webservices(self, organization_app_manager):
+        from lys.apps.organization.consts import ORGANIZATION_ROLE_ACCESS_LEVEL
+        from lys.apps.user_role.consts import ROLE_ACCESS_LEVEL
+        from lys.core.models.webservices import WebserviceFixturesModel
+
+        app_manager = organization_app_manager
+        suffix = uuid4().hex[:8]
+        org_ws, role_only_ws = f"ws_org_{suffix}", f"ws_role_only_{suffix}"
+
+        async with app_manager.database.get_session() as session:
+            access_level_service = app_manager.get_service("access_level")
+            for level in (ORGANIZATION_ROLE_ACCESS_LEVEL, ROLE_ACCESS_LEVEL):
+                if await access_level_service.get_by_id(level, session) is None:
+                    await access_level_service.create(session=session, id=level, enabled=True)
+            await app_manager.get_service("webservice").register_webservices(
+                [
+                    WebserviceFixturesModel(
+                        id=ws_id,
+                        attributes=WebserviceFixturesModel.AttributesModel(
+                            public_type=None, is_licenced=False, enabled=True, access_levels=levels,
+                            operation_type="query", ai_tool=None,
+                        ),
+                    )
+                    for ws_id, levels in (
+                        (org_ws, [ORGANIZATION_ROLE_ACCESS_LEVEL]), (role_only_ws, [ROLE_ACCESS_LEVEL])
+                    )
+                ],
+                "test_app",
+                session,
+            )
+            role = await app_manager.get_service("role").create(
+                session=session, id=f"MIXED_CLIENT_ROLE_{suffix.upper()}", enabled=True, supervisor_only=False
+            )
+            role_webservice_entity = app_manager.get_entity("role_webservice")
+            session.add(role_webservice_entity(role_id=role.id, webservice_id=org_ws))
+            session.add(role_webservice_entity(role_id=role.id, webservice_id=role_only_ws))
+
+            client = await app_manager.get_service("client").create_client_with_owner(
+                session=session,
+                client_name=f"MixedRole-Corp-{suffix}",
+                email=f"mixedrole-owner-{suffix}@example.com",
+                password="Password123!",
+                language_id="en",
+                send_verification_email=False
+            )
+            member = await app_manager.get_service("user").create_user(
+                session=session,
+                email=f"mixedrole-member-{suffix}@example.com",
+                password="Password123!",
+                language_id="en",
+                send_verification_email=False,
+            )
+            member.client_id = client.id
+            await session.flush()
+            session.add(app_manager.get_entity("client_user_role")(user_id=member.id, role_id=role.id))
+            await session.commit()
+            member_id, client_id = member.id, client.id
+
+        async with app_manager.database.get_session() as session:
+            member = await app_manager.get_service("user").get_by_id(member_id, session)
+            claims = await app_manager.get_service("auth").generate_access_claims(member, session)
+
+        granted = claims["organizations"][client_id]["webservices"]
+        assert org_ws in granted
+        assert role_only_ws not in granted

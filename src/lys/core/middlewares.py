@@ -29,6 +29,7 @@ from lys.apps.base.consts import (
 )
 from lys.core.consts.environments import EnvironmentEnum
 from lys.core.consts.plugins import RATE_LIMIT_PLUGIN_KEY
+from lys.core.consts.requests import RATE_LIMIT_SUBJECT_STATE_KEY
 from lys.core.consts.tablenames import LOG_TABLENAME
 from lys.core.errors import LysError
 from lys.core.interfaces.middlewares import MiddlewareInterface
@@ -73,7 +74,8 @@ class RateLimitMiddleware(MiddlewareInterface, AppManagerCallerMixin, BaseHTTPMi
 
     Configuration via settings.plugins["rate_limit"]:
         - requests_per_minute: Max requests per IP per minute, anonymous traffic (default: 60)
-        - user_requests_per_minute: Max requests per authenticated user per minute (default: 300)
+        - user_requests_per_minute: Max requests per authenticated user per minute (default: 300),
+          also applied to a caller another middleware names in request.state.rate_limit_subject
         - service_requests_per_minute: Max requests per IP per minute, service-to-service (default: 600)
         - enabled: Enable/disable rate limiting (default: True)
 
@@ -165,6 +167,10 @@ class RateLimitMiddleware(MiddlewareInterface, AppManagerCallerMixin, BaseHTTPMi
             rate_limit = self.user_requests_per_minute
             key_prefix = "rate_limit_user"
             rate_limit_key = connected_user["sub"]
+        elif subject := getattr(request.state, RATE_LIMIT_SUBJECT_STATE_KEY, None):
+            # A caller another middleware authenticated otherwise than as a user: its own bucket,
+            # at the per-user limit, so its IP's anonymous bucket neither caps nor counts it.
+            rate_limit, key_prefix, rate_limit_key = self.user_requests_per_minute, "rate_limit_subject", subject
         else:
             rate_limit, key_prefix, rate_limit_key = self.requests_per_minute, "rate_limit", client_ip
 

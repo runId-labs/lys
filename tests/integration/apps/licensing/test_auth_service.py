@@ -191,3 +191,66 @@ class TestLicensingAuthServiceOwnerClaims:
 
                 assert webservices.get(free_ws) == "owner", profile
                 assert (licensed_ws in webservices) is has_license, profile
+
+
+class TestLicensingAuthServiceClientRoleAccessLevel:
+    """A role held in a client grants only the webservices declaring ORGANIZATION_ROLE, license or not."""
+
+    @pytest.mark.asyncio
+    async def test_client_role_grants_only_organization_role_webservices(self, licensing_app_manager):
+        from lys.apps.organization.consts import ORGANIZATION_ROLE_ACCESS_LEVEL
+        from lys.apps.user_role.consts import ROLE_ACCESS_LEVEL
+        from lys.core.models.webservices import WebserviceFixturesModel
+
+        app_manager = licensing_app_manager
+        users = await create_license_profile_users(app_manager)
+        suffix = uuid4().hex[:8]
+        org_ws, licensed_org_ws, role_only_ws = f"ws_org_{suffix}", f"ws_lic_org_{suffix}", f"ws_role_{suffix}"
+        webservices = (
+            (org_ws, [ORGANIZATION_ROLE_ACCESS_LEVEL], False),
+            (licensed_org_ws, [ORGANIZATION_ROLE_ACCESS_LEVEL], True),
+            (role_only_ws, [ROLE_ACCESS_LEVEL], False),
+        )
+
+        async with app_manager.database.get_session() as session:
+            access_level_service = app_manager.get_service("access_level")
+            for level in (ORGANIZATION_ROLE_ACCESS_LEVEL, ROLE_ACCESS_LEVEL):
+                if await access_level_service.get_by_id(level, session) is None:
+                    await access_level_service.create(session=session, id=level, enabled=True)
+            await app_manager.get_service("webservice").register_webservices(
+                [
+                    WebserviceFixturesModel(
+                        id=ws_id,
+                        attributes=WebserviceFixturesModel.AttributesModel(
+                            public_type=None, is_licenced=is_licenced, enabled=True, access_levels=levels,
+                            operation_type="query", ai_tool=None,
+                        ),
+                    )
+                    for ws_id, levels, is_licenced in webservices
+                ],
+                "test_app",
+                session,
+            )
+            role = await app_manager.get_service("role").create(
+                session=session, id=f"MIXED_LIC_ROLE_{suffix.upper()}", enabled=True, supervisor_only=False
+            )
+            role_webservice_entity = app_manager.get_entity("role_webservice")
+            for ws_id, _, _ in webservices:
+                session.add(role_webservice_entity(role_id=role.id, webservice_id=ws_id))
+            client_user_role_entity = app_manager.get_entity("client_user_role")
+            for profile in ("licensed_member", "unlicensed_member"):
+                session.add(client_user_role_entity(user_id=users[profile], role_id=role.id))
+            await session.commit()
+
+        auth_service = app_manager.get_service("auth")
+        user_service = app_manager.get_service("user")
+        async with app_manager.database.get_session() as session:
+            granted = {}
+            for profile in ("licensed_member", "unlicensed_member"):
+                user = await user_service.get_by_id(users[profile], session)
+                claims = await auth_service.generate_access_claims(user, session)
+                granted[profile] = claims["organizations"][users["client"]]["webservices"]
+
+        assert org_ws in granted["licensed_member"] and licensed_org_ws in granted["licensed_member"]
+        assert org_ws in granted["unlicensed_member"] and licensed_org_ws not in granted["unlicensed_member"]
+        assert role_only_ws not in granted["licensed_member"] and role_only_ws not in granted["unlicensed_member"]

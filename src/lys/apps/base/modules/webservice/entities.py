@@ -1,6 +1,6 @@
 from typing import Optional
 
-from sqlalchemy import Table, Column, ForeignKey, DateTime, String, func, JSON
+from sqlalchemy import Table, Column, ColumnElement, ForeignKey, DateTime, String, func, JSON
 from sqlalchemy.orm import declared_attr, relationship, Mapped, mapped_column
 
 from lys.core.abstracts.webservices import AbstractWebservice
@@ -61,3 +61,19 @@ class Webservice(AbstractWebservice):
             secondary=webservice_access_level,
             lazy='selectin'
         )
+
+    @classmethod
+    def declares_access_level(cls, access_level: str) -> ColumnElement[bool]:
+        """
+        SQL condition: the webservice declares the access level, and the level is enabled.
+
+        The single statement of the rule every query selecting webservices by access level
+        applies: claims built from roles, accessible webservice listings.
+
+        Args:
+            access_level: Access level id (e.g. ROLE, ORGANIZATION_ROLE)
+
+        Returns:
+            Condition usable in a where clause on the webservice entity
+        """
+        return cls.access_levels.any(id=access_level, enabled=True)

@@ -37,6 +37,19 @@ async def organization_app_manager():
     app_manager.load_all_components()
     await create_all_tables(app_manager.database)
 
+    await seed_organization_data(app_manager)
+
+    yield app_manager
+    await app_manager.database.close()
+
+
+async def seed_organization_data(app_manager):
+    """
+    Seed the parametric data and roles the organization services need.
+
+    Shared with the integration tests of apps built on organization (api_key), which load
+    their own AppManager.
+    """
     # Seed base parametric data
     async with app_manager.database.get_session() as session:
         # Languages
@@ -148,6 +161,3 @@ async def organization_app_manager():
         await client_request_type_service.create(session=session, id="SUPPORT", enabled=True)
 
         await session.commit()
-
-    yield app_manager
-    await app_manager.database.close()

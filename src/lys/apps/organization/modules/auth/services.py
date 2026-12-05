@@ -144,7 +144,6 @@ class OrganizationAuthService(RoleAuthService):
         """
         client_entity = cls.app_manager.get_entity("client")
         webservice_entity = cls.app_manager.get_entity("webservice")
-        access_level_entity = cls.app_manager.get_entity("access_level")
 
         # Get owned clients
         stmt = select(client_entity.id).where(client_entity.owner_id == user_id)
@@ -158,10 +157,7 @@ class OrganizationAuthService(RoleAuthService):
         stmt = (
             select(webservice_entity)
             .where(
-                webservice_entity.access_levels.any(
-                    access_level_entity.id == ORGANIZATION_ROLE_ACCESS_LEVEL,
-                    enabled=True
-                )
+                webservice_entity.declares_access_level(ORGANIZATION_ROLE_ACCESS_LEVEL)
             )
         )
         result = await session.execute(stmt)
@@ -210,6 +206,10 @@ class OrganizationAuthService(RoleAuthService):
             if role and role.enabled:
                 webservice_ids.update(role.get_webservice_ids())
 
+        # A role held in a client opens only the webservices declaring ORGANIZATION_ROLE
+        webservice_ids = await cls._webservices_with_access_level(
+            webservice_ids, ORGANIZATION_ROLE_ACCESS_LEVEL, session
+        )
         if not webservice_ids:
             return {}
 

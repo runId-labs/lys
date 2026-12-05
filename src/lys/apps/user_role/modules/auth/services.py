@@ -37,6 +37,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lys.apps.user_auth.modules.auth.services import AuthService
+from lys.apps.user_role.consts import ROLE_ACCESS_LEVEL
 from lys.apps.user_auth.modules.user.entities import User
 from lys.core.registries import register_service
 
@@ -123,4 +124,39 @@ class RoleAuthService(AuthService):
         for role in roles:
             webservice_ids.update(role.get_webservice_ids())
 
-        return list(webservice_ids)
+        return list(await cls._webservices_with_access_level(webservice_ids, ROLE_ACCESS_LEVEL, session))
+
+    @classmethod
+    async def _webservices_with_access_level(
+        cls,
+        webservice_ids: set[str],
+        access_level: str,
+        session: AsyncSession
+    ) -> set[str]:
+        """
+        Keep the webservices that declare an access level.
+
+        A role grants a webservice only through the access level it is held at: ROLE for a
+        role held globally, ORGANIZATION_ROLE for one held in a client. A role listing a
+        webservice that does not declare that level grants nothing there: the access levels
+        a webservice declares are the only ones it is open to, whatever the roles list.
+
+        Args:
+            webservice_ids: Webservices listed by the roles
+            access_level: Access level the roles are held at
+            session: Database session
+
+        Returns:
+            The webservices among them declaring the access level, enabled
+        """
+        if not webservice_ids:
+            return set()
+
+        webservice_entity = cls.app_manager.get_entity("webservice")
+        result = await session.execute(
+            select(webservice_entity.id).where(
+                webservice_entity.id.in_(webservice_ids),
+                webservice_entity.declares_access_level(access_level),
+            )
+        )
+        return set(result.scalars().all())

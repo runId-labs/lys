@@ -39,3 +39,16 @@ class RoleService(EntityService[Role]):
         if supervisor_only is not None:
             stmt = stmt.where(cls.entity_class.supervisor_only == supervisor_only)
         return stmt
+
+    @classmethod
+    def validate_user_roles(cls, roles: list[Role]) -> None:
+        """
+        Refuse the roles that may not be given to a user.
+
+        Called by every path giving roles to a user, held globally or in a client, once
+        the roles are loaded. Nothing is refused here: an app restricting who may hold a
+        role overrides it and raises a LysError.
+
+        Args:
+            roles: Roles about to be given to a user
+        """

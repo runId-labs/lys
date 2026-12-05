@@ -53,7 +53,6 @@ class LicensingWebserviceService(OrganizationWebserviceService):
             user_id = user.get("sub")
             if user_id:
                 # Get required entities
-                access_level_entity = cls.app_manager.get_entity("access_level")
                 role_entity = cls.app_manager.get_entity("role")
                 role_webservice_entity = cls.app_manager.get_entity("role_webservice")
                 client_user_role_entity = cls.app_manager.get_entity("client_user_role")
@@ -61,9 +60,8 @@ class LicensingWebserviceService(OrganizationWebserviceService):
                 subscription_entity = cls.app_manager.get_entity("subscription")
 
                 # Base condition: ORGANIZATION_ROLE access level enabled
-                org_role_access_level_condition = cls.entity_class.access_levels.any(
-                    access_level_entity.id == ORGANIZATION_ROLE_ACCESS_LEVEL,
-                    enabled=True
+                org_role_access_level_condition = cls.entity_class.declares_access_level(
+                    ORGANIZATION_ROLE_ACCESS_LEVEL
                 )
 
                 # Condition: user has org role via client_user_role that grants access to this webservice

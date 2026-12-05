@@ -35,17 +35,13 @@ class RoleWebserviceService(AuthWebserviceService):
         if user is not None and user.get("is_super_user", False) is False:
             user_id = user.get("sub")
             if user_id:
-                access_level_entity = cls.app_manager.get_entity("access_level")
                 role_entity = cls.app_manager.get_entity("role")
                 role_webservice_entity = cls.app_manager.get_entity("role_webservice")
                 user_entity = cls.app_manager.get_entity("user")
 
                 # Check if webservice is assigned to a role the user has
                 role_access_condition = and_(
-                    cls.entity_class.access_levels.any(
-                        access_level_entity.id == ROLE_ACCESS_LEVEL,
-                        enabled=True
-                    ),
+                    cls.entity_class.declares_access_level(ROLE_ACCESS_LEVEL),
                     exists(
                         select(role_webservice_entity.id)
                         .join(role_entity, role_webservice_entity.role_id == role_entity.id)

@@ -290,11 +290,12 @@ class TestSecurityHeadersMiddleware:
 
 class TestRateLimitMiddleware:
 
-    def _make_request(self, ip="127.0.0.1", headers=None, connected_user=None):
+    def _make_request(self, ip="127.0.0.1", headers=None, connected_user=None, rate_limit_subject=None):
         request = MagicMock()
         request.client.host = ip
         request.headers = headers or {}
         request.state.connected_user = connected_user
+        request.state.rate_limit_subject = rate_limit_subject
         return request
 
     def _make_response(self):
@@ -529,6 +530,7 @@ class TestRateLimitMiddleware:
         request.client = None
         request.headers = {}
         request.state.connected_user = None
+        request.state.rate_limit_subject = None
         response = self._make_response()
 
         async def call_next(_):
@@ -538,3 +540,40 @@ class TestRateLimitMiddleware:
             self._run(middleware.dispatch(request, call_next))
 
         assert "rate_limit:unknown" in middleware._memory_store
+
+    def test_rate_limit_subject_uses_its_own_bucket_at_user_limit(self):
+        middleware, mock_am = self._create_middleware({"requests_per_minute": 1, "user_requests_per_minute": 3})
+        response = self._make_response()
+
+        async def call_next(_):
+            return response
+
+        with patch.object(RateLimitMiddleware, "app_manager", mock_am):
+            # 3 requests allowed even though the anonymous IP limit is 1
+            for _ in range(3):
+                result = self._run(middleware.dispatch(self._make_request(rate_limit_subject="api_key:k1"), call_next))
+                assert result is response
+
+            result = self._run(middleware.dispatch(self._make_request(rate_limit_subject="api_key:k1"), call_next))
+            assert result.status_code == 429
+
+            # Another subject from the same IP, and the IP's anonymous bucket, are untouched
+            result = self._run(middleware.dispatch(self._make_request(rate_limit_subject="api_key:k2"), call_next))
+            assert result is response
+            result = self._run(middleware.dispatch(self._make_request(), call_next))
+            assert result is response
+
+        assert "rate_limit_subject:api_key:k1" in middleware._memory_store
+
+    def test_connected_user_takes_precedence_over_subject(self):
+        middleware, mock_am = self._create_middleware()
+        request = self._make_request(connected_user={"sub": "user-1"}, rate_limit_subject="api_key:k1")
+
+        async def call_next(_):
+            return self._make_response()
+
+        with patch.object(RateLimitMiddleware, "app_manager", mock_am):
+            self._run(middleware.dispatch(request, call_next))
+
+        assert "rate_limit_user:user-1" in middleware._memory_store
+        assert "rate_limit_subject:api_key:k1" not in middleware._memory_store

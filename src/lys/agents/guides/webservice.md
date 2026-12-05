@@ -63,6 +63,7 @@ from lys.core.graphql.types import Query
 
 
 @register_query()
+@strawberry.type  # required: without it the class's fields never reach the schema, silently
 class ProductQuery(Query):
     @lys_connection(ProductNode, description="List products for the focused client.")
     async def all_products(self, info: strawberry.Info, client_id: str | None = None) -> select:

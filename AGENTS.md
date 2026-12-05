@@ -33,6 +33,7 @@ authentication, and permission systems.
 | `ai` | core, conversation, text_improvement | tasks |
 | `ai_whiteboard` | whiteboard, conversation | errors |
 | `licensing` | application, rule, plan, auth, checker, client, mollie, role, subscription, user, event, emailing, webservice | registries, tasks, consts, errors |
+| `organization_api_key` | access_level, role, organization_api_key | permissions, middlewares, consts, errors |
 
 Each module lives at `src/lys/apps/{app}/modules/{module}/` and can contain:
 `entities.py`, `services.py`, `fixtures.py`, `nodes.py`, `webservices.py`.
@@ -50,6 +51,7 @@ Names used with `app_manager.get_entity(name)` and `app_manager.get_service(name
 - **ai**: `ai_conversation`, `ai_message`, `ai_message_feedback`, `ai_prompt_version`, `ai_agent_run`
 - **ai_whiteboard**: `whiteboard` (also extends `ai_conversation` with `whiteboard_id`)
 - **licensing**: `license_application`, `license_rule`, `license_plan`, `license_plan_version`, `license_plan_version_rule`, `license_currency`, `license_price_period`, `license_plan_version_price`, `subscription`
+- **organization_api_key**: `organization_api_key` (also extends `role` with `api_key_assignable`)
 
 Adding/removing/renaming a registry name = update this list IN THE SAME commit.
 
@@ -89,6 +91,7 @@ from lys.core.graphql.delete import lys_delete
 from lys.core.consts.webservices import CONNECTED_ACCESS_LEVEL, OWNER_ACCESS_LEVEL, INTERNAL_SERVICE_ACCESS_LEVEL
 from lys.apps.user_role.consts import ROLE_ACCESS_LEVEL
 from lys.apps.organization.consts import ORGANIZATION_ROLE_ACCESS_LEVEL
+from lys.apps.organization_api_key.consts import ORGANIZATION_API_KEY_ACCESS_LEVEL
 ```
 
 ### Architecture rules

@@ -275,7 +275,6 @@ class LicensingAuthService(OrganizationAuthService):
         """
         client_entity = cls.app_manager.get_entity("client")
         webservice_entity = cls.app_manager.get_entity("webservice")
-        access_level_entity = cls.app_manager.get_entity("access_level")
         subscription_entity = cls.app_manager.get_entity("subscription")
 
         # Get owned clients
@@ -295,10 +294,7 @@ class LicensingAuthService(OrganizationAuthService):
         stmt = (
             select(webservice_entity)
             .where(
-                webservice_entity.access_levels.any(
-                    access_level_entity.id == ORGANIZATION_ROLE_ACCESS_LEVEL,
-                    enabled=True
-                )
+                webservice_entity.declares_access_level(ORGANIZATION_ROLE_ACCESS_LEVEL)
             )
         )
         result = await session.execute(stmt)
@@ -370,12 +366,14 @@ class LicensingAuthService(OrganizationAuthService):
         if not role_webservice_ids:
             return {}
 
-        # Filter webservices by license status
+        # Filter webservices by license status, keeping only those a role held in a client
+        # opens: the ones declaring ORGANIZATION_ROLE (see _webservices_with_access_level)
         webservice_entity = cls.app_manager.get_entity("webservice")
         webservice_names = set()
 
         stmt = select(webservice_entity).where(
-            webservice_entity.id.in_(role_webservice_ids)
+            webservice_entity.id.in_(role_webservice_ids),
+            webservice_entity.declares_access_level(ORGANIZATION_ROLE_ACCESS_LEVEL)
         )
         result = await session.execute(stmt)
 

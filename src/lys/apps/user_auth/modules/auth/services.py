@@ -474,7 +474,6 @@ class AuthService(Service):
             Dict mapping webservice name to access type ("full" or "owner")
         """
         webservice_entity = cls.app_manager.get_entity("webservice")
-        access_level_entity = cls.app_manager.get_entity("access_level")
 
         # Query webservices that are:
         # 1. Public with NO_LIMITATION type, OR
@@ -487,15 +486,9 @@ class AuthService(Service):
                     # Public NO_LIMITATION webservices (public_type_id is not null means is_public)
                     webservice_entity.public_type_id == NO_LIMITATION_WEBSERVICE_PUBLIC_TYPE,
                     # CONNECTED access level
-                    webservice_entity.access_levels.any(
-                        access_level_entity.id == CONNECTED_ACCESS_LEVEL,
-                        enabled=True
-                    ),
+                    webservice_entity.declares_access_level(CONNECTED_ACCESS_LEVEL),
                     # OWNER access level
-                    webservice_entity.access_levels.any(
-                        access_level_entity.id == OWNER_ACCESS_LEVEL,
-                        enabled=True
-                    )
+                    webservice_entity.declares_access_level(OWNER_ACCESS_LEVEL)
                 )
             )
         )

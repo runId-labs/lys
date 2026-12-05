@@ -9,7 +9,9 @@ import pytest_asyncio
 
 from lys.core.configs import LysAppSettings
 from lys.core.consts.component_types import AppComponentTypeEnum
+from lys.apps.user_role.consts import ROLE_ACCESS_LEVEL
 from lys.core.managers.app import AppManager
+from lys.core.models.webservices import WebserviceFixturesModel
 from tests.fixtures.database import create_all_tables
 
 
@@ -128,6 +130,34 @@ async def user_role_app_manager():
 
         await role_service.create(
             session=session, id="SUPERVISOR_ONLY_ROLE", enabled=True, supervisor_only=True
+        )
+
+        # The webservices the roles list: a role held globally grants only those declaring ROLE.
+        # ws_not_role declares another level, so a role listing it grants nothing.
+        access_level_service = app_manager.get_service("access_level")
+        await access_level_service.create(session=session, id=ROLE_ACCESS_LEVEL, enabled=True)
+        await access_level_service.create(session=session, id="OTHER_LEVEL", enabled=True)
+        await app_manager.get_service("webservice").register_webservices(
+            [
+                WebserviceFixturesModel(
+                    id=ws_id,
+                    attributes=WebserviceFixturesModel.AttributesModel(
+                        public_type=None,
+                        is_licenced=False,
+                        enabled=True,
+                        access_levels=access_levels,
+                        operation_type="query",
+                        ai_tool=None,
+                    ),
+                )
+                for ws_id, access_levels in (
+                    ("ws_a", [ROLE_ACCESS_LEVEL]),
+                    ("ws_b", [ROLE_ACCESS_LEVEL]),
+                    ("ws_not_role", ["OTHER_LEVEL"]),
+                )
+            ],
+            "test_app",
+            session,
         )
 
         await session.commit()

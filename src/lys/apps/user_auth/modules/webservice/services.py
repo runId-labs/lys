@@ -3,7 +3,6 @@ from typing import Any, List, Optional
 from sqlalchemy import Select, BinaryExpression, ColumnElement, and_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lys.apps.base.modules.access_level.entities import AccessLevel
 from lys.apps.base.modules.webservice.entities import Webservice
 from lys.apps.base.modules.webservice.services import WebserviceService
 from lys.apps.user_auth.modules.webservice.entities import WebservicePublicType
@@ -51,18 +50,11 @@ class AuthWebserviceService(WebserviceService):
             where = cls.entity_class.public_type_id.is_not(None)
 
             if user is not None:
-                access_level_entity: type[AccessLevel] = cls.app_manager.get_entity("access_level")
                 # Connected access level webservices
-                where |= cls.entity_class.access_levels.any(
-                    access_level_entity.id == CONNECTED_ACCESS_LEVEL,
-                    enabled=True
-                )
+                where |= cls.entity_class.declares_access_level(CONNECTED_ACCESS_LEVEL)
                 # Owner access level webservices, under the condition subclasses may narrow
                 where |= and_(
-                    cls.entity_class.access_levels.any(
-                        access_level_entity.id == OWNER_ACCESS_LEVEL,
-                        enabled=True
-                    ),
+                    cls.entity_class.declares_access_level(OWNER_ACCESS_LEVEL),
                     cls._owner_access_condition(user),
                 )
 
